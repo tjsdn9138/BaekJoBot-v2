@@ -6,11 +6,12 @@ import {
   buildListMessages,
   buildNoticeMessages,
   DISCORD_LIMITS,
+  type Embed,
   type ListNoticeSpec,
   type MessagePayload,
   type NoticeSpec,
 } from '../domain/chunker.js';
-import { adminAlert as adminAlertText } from '../domain/format.js';
+import { adminAlert as adminAlertText, escapeMd } from '../domain/format.js';
 import { outbox } from '../infra/db/schema.js';
 import type { AppContext } from './context.js';
 
@@ -93,14 +94,15 @@ function clipContent(s: string): string {
   return s.length <= DISCORD_LIMITS.content ? s : `${s.slice(0, DISCORD_LIMITS.content - 1)}…`;
 }
 
-/** 관리자 채널 알림. key가 같으면 한 번만 보낸다 */
+/** 관리자 채널 알림. key가 같으면 한 번만 보낸다. 핸들의 _ 등이 서식으로 바뀌지 않게 글자 그대로 보낸다 */
 export function alertAdmins(ctx: AppContext, key: string, text: string): void {
   ctx.log.warn({ alert: key }, text);
   enqueue(ctx, `alert:${key}`, ctx.config.discord.adminChannelId, {
-    content: clipContent(adminAlertText(text)),
+    content: clipContent(adminAlertText(escapeMd(text))),
   });
 }
 
-export function sendDm(ctx: AppContext, key: string, discordId: string, content: string): void {
-  enqueue(ctx, key, dmTarget(discordId), { content: clipContent(content) });
+/** DM (카드 형식) */
+export function sendDm(ctx: AppContext, key: string, discordId: string, embed: Embed): void {
+  enqueue(ctx, key, dmTarget(discordId), { embeds: [embed] });
 }

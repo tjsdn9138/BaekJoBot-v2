@@ -203,6 +203,36 @@ export function markLeft(ctx: AppContext, member: Member, at: number, note = '')
   );
 }
 
+/** 이보다 많이(그리고 이 비율 이상) 사라졌으면 설정 문제로 보고 자동 처리하지 않는다 */
+const RECONCILE_MIN_COUNT = 5;
+const RECONCILE_MAX_RATIO = 0.2;
+
+/**
+ * 봇이 꺼져 있는 동안 서버를 나간 회원을 탈퇴로 반영한다 (A-10).
+ * 활동 회원이 한꺼번에 많이 사라졌으면 GUILD_ID 오설정이나 디스코드 오류일 수 있으므로
+ * 처리하지 않고 관리자에게 알린다.
+ */
+export function reconcileLeft(
+  ctx: AppContext,
+  presentIds: ReadonlySet<string>,
+): { left: number; suspicious: boolean } {
+  const active = ctx.db.select().from(members).where(eq(members.status, 'ACTIVE')).all();
+  const missing = active.filter((m) => !presentIds.has(m.discordId));
+  if (missing.length > RECONCILE_MIN_COUNT && missing.length > active.length * RECONCILE_MAX_RATIO) {
+    alertAdmins(
+      ctx,
+      `reconcile-guard:${studyDayOf(ctx.clock.now())}`,
+      `봇 시작 시 서버에서 활동 회원 ${missing.length}명(전체 ${active.length}명)을 찾지 못해 탈퇴 처리를 하지 않았어요. GUILD_ID와 SERVER MEMBERS INTENT 설정을 확인해 주세요. (예: ${missing
+        .slice(0, 5)
+        .map((m) => m.handle)
+        .join(', ')})`,
+    );
+    return { left: 0, suspicious: true };
+  }
+  for (const m of missing) markLeft(ctx, m, ctx.clock.now(), ' (봇 시작 시 확인)');
+  return { left: missing.length, suspicious: false };
+}
+
 export function kickMember(
   ctx: AppContext,
   actorId: string,

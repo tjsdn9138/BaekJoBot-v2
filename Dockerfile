@@ -18,7 +18,8 @@ COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY drizzle ./drizzle
 COPY assets ./assets
-RUN mkdir -p /app/data && chown -R node:node /app/data
-USER node
+# ./data를 그대로 연결해 쓰므로 root로 실행한다. 일반 사용자로 바꾸면, 서버에서 Docker가 만든
+# data 폴더(root 소유)에 DB를 쓰지 못해 봇이 켜지지 않는다.
+RUN mkdir -p /app/data
 VOLUME ["/app/data"]
 CMD ["node", "dist/index.js"]

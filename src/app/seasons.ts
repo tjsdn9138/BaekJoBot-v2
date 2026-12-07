@@ -1,7 +1,8 @@
 // 시즌 관리 (기획서 M-01): 시즌 기간과 벌금 없는 기간. 풀이 제한 표·벌금 공식은 src/config/study-rules.ts에 있다.
+// 이미 지난 날짜의 판정(의무일·벌금 없는 기간)이 바뀌는 시즌 생성·수정은 막는다.
 
 import { and, asc, eq, gte, lte, ne } from 'drizzle-orm';
-import { isValidDay, studyDayOf, type Day } from '../domain/time.js';
+import { addDays, formatDayDots, isValidDay, studyDayOf, type Day } from '../domain/time.js';
 import { seasons, type Season } from '../infra/db/schema.js';
 import type { Db } from '../infra/db/client.js';
 import { audit } from './audit.js';
@@ -17,10 +18,6 @@ export function seasonForDay(db: Db, day: Day): Season | null {
       .where(and(lte(seasons.startDay, day), gte(seasons.endDay, day)))
       .get() ?? null
   );
-}
-
-export function currentSeason(ctx: AppContext): Season | null {
-  return seasonForDay(ctx.db, studyDayOf(ctx.clock.now()));
 }
 
 /** 오늘이 시즌 밖이면 가장 최근(또는 다가올) 시즌 */
@@ -74,9 +71,36 @@ function validateSeason(db: Db, input: SeasonInput, excludeId: number | null): s
   return null;
 }
 
+type DayClass = 'none' | 'grace' | 'duty';
+
+function classify(s: SeasonInput | null, day: Day): DayClass {
+  if (!s || day < s.startDay || day > s.endDay) return 'none';
+  return s.graceEndDay !== null && day <= s.graceEndDay ? 'grace' : 'duty';
+}
+
+/**
+ * 이미 지난 날짜(오늘 이전)의 판정이 바뀌는 변경인지. 바뀌는 첫 날짜를 돌려준다.
+ * 지난 날을 시즌에 새로 넣거나 빼면 소급 판정·공지가 한꺼번에 나가거나 정산이 멈추므로 막는다.
+ */
+export function firstPastChange(before: SeasonInput | null, after: SeasonInput, today: Day): Day | null {
+  const from = before && before.startDay < after.startDay ? before.startDay : after.startDay;
+  for (let d = from; d < today; d = addDays(d, 1)) {
+    if (classify(before, d) !== classify(after, d)) return d;
+  }
+  return null;
+}
+
+function pastChangeError(day: Day, creating: boolean): string {
+  return creating
+    ? `시즌은 오늘 이후 날짜부터 시작해야 해요. 지난 날짜(${formatDayDots(day)})를 넣으면 그 날들이 소급 판정돼요.`
+    : `이미 지난 날짜(${formatDayDots(day)})의 판정이 바뀌는 변경은 할 수 없어요. 지난 결과는 /관리 보정 으로 바꿔 주세요.`;
+}
+
 export function createSeason(ctx: AppContext, actorId: string, input: SeasonInput): Result<Season> {
   const error = validateSeason(ctx.db, input, null);
   if (error) return { ok: false, error };
+  const past = firstPastChange(null, input, studyDayOf(ctx.clock.now()));
+  if (past) return { ok: false, error: pastChangeError(past, true) };
   const season = ctx.db
     .insert(seasons)
     .values({
@@ -108,6 +132,8 @@ export function updateSeason(
   };
   const error = validateSeason(ctx.db, merged, id);
   if (error) return { ok: false, error };
+  const past = firstPastChange(before, merged, studyDayOf(ctx.clock.now()));
+  if (past) return { ok: false, error: pastChangeError(past, false) };
   const after = ctx.db.update(seasons).set(merged).where(eq(seasons.id, id)).returning().get();
   if (!after) return { ok: false, error: '시즌을 찾을 수 없어요.' };
   audit(ctx, actorId, 'season.update', `season:${id}`, before, after);

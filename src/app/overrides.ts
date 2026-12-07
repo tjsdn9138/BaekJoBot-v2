@@ -1,5 +1,6 @@
 // 결과 보정 (기획서 M-04, v1 스트릭 리페어 대체).
 // 가짜 풀이를 만들지 않고 회원·날짜의 결과를 직접 바꾸며 사유를 남긴다. 보류 결정도 여기서 한다.
+// 이미 나간 일일 공지·주간 정산 공지는 원래 메시지를 고쳐 반영한다.
 
 import type { FinalOutcome } from '../domain/rules.js';
 import { dayEnd, weekStartOf, type Day } from '../domain/time.js';
@@ -7,9 +8,15 @@ import { dailyResults, members, type Member } from '../infra/db/schema.js';
 import { audit } from './audit.js';
 import type { AppContext } from './context.js';
 import { recomputeBill } from './fines.js';
+import { syncDailyNotice, syncWeeklyNotice } from './notices.js';
 import { inDutyPeriod, periodsByMember } from './members.js';
 import { getRow, memberDayView } from './results.js';
 import type { Result } from './seasons.js';
+
+function syncNotices(ctx: AppContext, day: Day): void {
+  syncDailyNotice(ctx, day);
+  syncWeeklyNotice(ctx, weekStartOf(day));
+}
 
 export interface OverrideOutcome {
   member: Member;
@@ -25,6 +32,7 @@ export function overrideResult(
   day: Day,
   outcome: FinalOutcome,
   reason: string,
+  opts: { syncNotices?: boolean } = {},
 ): Result<OverrideOutcome> {
   if (!reason.trim()) return { ok: false, error: '사유를 입력해 주세요.' };
   const view = memberDayView(ctx, member, day);
@@ -73,6 +81,8 @@ export function overrideResult(
     .run();
 
   const bill = recomputeBill(ctx, member, weekStartOf(day));
+  // 이미 나간 일일 공지·주간 정산 공지에도 반영한다
+  if (opts.syncNotices ?? true) syncNotices(ctx, day);
   audit(ctx, actorId, 'result.override', `member:${member.id}:${day}`, before ?? { outcome: view.outcome }, {
     outcome,
     reason,
@@ -107,10 +117,11 @@ export function overrideAll(
   const results: OverrideOutcome[] = [];
   ctx.db.transaction(() => {
     for (const m of targets) {
-      const r = overrideResult(ctx, actorId, m, day, outcome, reason);
+      const r = overrideResult(ctx, actorId, m, day, outcome, reason, { syncNotices: false });
       if (r.ok) results.push(r.value);
     }
   });
+  syncNotices(ctx, day);
   if (results.length === 0) return { ok: false, error: '그날 의무가 있는 회원이 없어요.' };
   return { ok: true, value: results };
 }

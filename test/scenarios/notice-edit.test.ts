@@ -91,8 +91,8 @@ describe('보류가 하나씩 풀릴 때', () => {
       [
         '**성공: 1명, 실패: 0명, 보류: 2명**',
         '✅ ok [1문제/1문제]',
-        '⏳ held_a [확인 중]',
-        '⏳ held_b [확인 중]',
+        '⏳ held\\_a [확인 중]',
+        '⏳ held\\_b [확인 중]',
         '',
         '⏳ 보류는 solved.ac 확인이 끝나는 대로 반영해요.',
       ].join('\n'),
@@ -107,14 +107,14 @@ describe('보류가 하나씩 풀릴 때', () => {
     expect(gw.titles(NOTICE_CHANNEL).filter((t) => t === title)).toHaveLength(1);
     const edits = gw.edits.filter((e) => e.payload.embeds?.[0]?.title === title);
     expect(edits).toHaveLength(2);
-    expect(edits[0]?.payload.embeds?.[0]?.description).toContain('✅ held_a [1문제/1문제]');
-    expect(edits[0]?.payload.embeds?.[0]?.description).toContain('⏳ held_b [확인 중]');
+    expect(edits[0]?.payload.embeds?.[0]?.description).toContain('✅ held\\_a [1문제/1문제]');
+    expect(edits[0]?.payload.embeds?.[0]?.description).toContain('⏳ held\\_b [확인 중]');
     expect(gw.to(NOTICE_CHANNEL).find((p) => p.embeds?.[0]?.title === title)?.embeds?.[0]?.description).toBe(
       [
         '**성공: 2명, 실패: 1명**',
         '✅ ok [1문제/1문제]',
-        '✅ held_a [1문제/1문제]',
-        '❌ held_b [0문제/0문제]',
+        '✅ held\\_a [1문제/1문제]',
+        '❌ held\\_b [0문제/0문제]',
       ].join('\n'),
     );
   });

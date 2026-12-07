@@ -126,11 +126,6 @@ export function formatDayDots(day: Day): string {
   return `${y}. ${m}. ${d}.`;
 }
 
-/** 4/13(월) ~ 4/19(일) */
-export function formatPeriod(start: Day, end: Day): string {
-  return `${formatDay(start)} ~ ${formatDay(end)}`;
-}
-
 /** 2026. 3. 11. (한국 달력 날짜, v1 /정보 등록 날짜 표기) */
 export function formatKstDateDots(t: Instant): string {
   const f = kstFields(t);

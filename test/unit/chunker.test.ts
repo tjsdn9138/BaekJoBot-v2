@@ -7,7 +7,7 @@ import {
   chunkItems,
   validateMessage,
 } from '../../src/domain/chunker.js';
-import { dailyNotice, weeklyNotice, type DailyEntry } from '../../src/domain/format.js';
+import { dailyNotice, escapeMd, weeklyNotice, type DailyEntry } from '../../src/domain/format.js';
 
 const handles = (n: number, prefix = 'handle_'): string[] =>
   Array.from({ length: n }, (_, i) => `${prefix}${String(i).padStart(3, '0')}_${'x'.repeat(i % 20)}`);
@@ -93,7 +93,9 @@ describe('일일 공지 (v1 생김새)', () => {
     expect(messages[0]?.embeds?.[0]?.footer).toBeUndefined();
     expect(messages.at(-1)?.embeds?.[0]?.footer?.text).toBe('스트릭 알림');
     const text = messages.map((m) => m.embeds?.[0]?.description ?? '').join('\n');
-    for (const h of all) expect(text.split('\n').filter((l) => l.includes(` ${h} [`))).toHaveLength(1);
+    // 핸들의 _는 서식으로 바뀌지 않게 \_ 로 들어간다
+    for (const h of all)
+      expect(text.split('\n').filter((l) => l.includes(` ${escapeMd(h)} [`))).toHaveLength(1);
   });
 
   it('회원이 없으면 요약만', () => {

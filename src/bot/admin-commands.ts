@@ -3,7 +3,7 @@
 import { AttachmentBuilder, type ChatInputCommandInteraction } from 'discord.js';
 import { eq, isNotNull } from 'drizzle-orm';
 import { formatWon } from '../domain/fine.js';
-import { DATE_FORMAT_ERROR } from '../domain/format.js';
+import { DATE_FORMAT_ERROR, escapeMd } from '../domain/format.js';
 import { OUTCOME_LABEL, type FinalOutcome } from '../domain/rules.js';
 import { levelName, parseLevelInput } from '../domain/tier.js';
 import {
@@ -132,28 +132,12 @@ const seasonUpdate: Handler = async (deps, i) => {
     ...(graceRaw !== null ? { graceEndDay: grace } : {}),
   };
   const today = studyDayOf(now);
-  const touchesPast =
-    (start && (start < today || before.startDay < today)) ||
-    (end && end < today) ||
-    (graceRaw !== null && before.startDay < today);
-  const apply = (): string => {
-    const r = updateSeason(deps.ctx, i.user.id, id, patch);
-    return r.ok
+  const r = updateSeason(deps.ctx, i.user.id, id, patch);
+  await reply(i)(
+    r.ok
       ? `시즌을 바꿨어요.\n전: ${seasonLine(r.value.before, today)}\n후: ${seasonLine(r.value.after, today)}`
-      : r.error;
-  };
-  if (touchesPast) {
-    await i.reply(
-      deps.confirms.ask(
-        i.user.id,
-        `⚠️ 이미 지난 날짜에 영향을 주는 변경이에요. 확정된 결과와 정산된 벌금은 자동으로 바뀌지 않아요.\n현재: ${seasonLine(before, today)}\n적용할까요?`,
-        apply,
-        now,
-      ),
-    );
-    return;
-  }
-  await reply(i)(apply());
+      : r.error,
+  );
 };
 
 const seasonList: Handler = async (deps, i) => {
@@ -250,7 +234,7 @@ const overrideCmd: Handler = async (deps, i) => {
           const changed = r.value.filter((x) => x.bill && x.bill.before !== x.bill.after);
           return [
             `${formatDayDots(date.day)} ${r.value.length}명을 ${OUTCOME_LABEL[outcome]}(으)로 보정했어요.`,
-            ...changed.slice(0, 30).map((x) => `${x.member.handle}${billText(x.bill)}`),
+            ...changed.slice(0, 30).map((x) => `${escapeMd(x.member.handle)}${billText(x.bill)}`),
           ].join('\n');
         },
         now,
@@ -264,7 +248,7 @@ const overrideCmd: Handler = async (deps, i) => {
   if (!r.ok) return void (await reply(i)(r.error));
   const beforeLabel = OUTCOME_LABEL[r.value.before as keyof typeof OUTCOME_LABEL] ?? r.value.before;
   await reply(i)(
-    `${member.handle} ${formatDayDots(date.day)}: ${beforeLabel} → **${OUTCOME_LABEL[outcome]}** (사유: ${reason})${billText(r.value.bill)}`,
+    `${escapeMd(member.handle)} ${formatDayDots(date.day)}: ${beforeLabel} → **${OUTCOME_LABEL[outcome]}** (사유: ${escapeMd(reason)})${billText(r.value.bill)}`,
   );
 };
 
@@ -278,7 +262,7 @@ const memberHandle: Handler = async (deps, i) => {
   const r = await changeHandle(deps.ctx, deps.solved, i.user.id, member, i.options.getString('새핸들', true));
   await i.editReply(
     r.ok
-      ? `${member.handle} → **${r.handle}**${r.sameAccount ? ' (같은 solved.ac 계정)' : ' (다른 solved.ac 계정: 지금 이전 풀이는 기준선으로 처리)'}`
+      ? `${escapeMd(member.handle)} → **${escapeMd(r.handle)}**${r.sameAccount ? ' (같은 solved.ac 계정)' : ' (다른 solved.ac 계정: 지금 이전 풀이는 기준선으로 처리)'}`
       : r.error,
   );
 };
@@ -288,16 +272,18 @@ function kickHandler(permanent: boolean): Handler {
     const member = memberOf(deps, i, true);
     if (!member) return void (await reply(i)('등록된 회원이 아니에요.'));
     if (member.status === 'BANNED' || (!permanent && member.status === 'KICKED'))
-      return void (await reply(i)(`${member.handle}는 이미 ${STATUS_LABEL[member.status]} 상태예요.`));
+      return void (await reply(i)(
+        `${escapeMd(member.handle)}는 이미 ${STATUS_LABEL[member.status]} 상태예요.`,
+      ));
     const reason = i.options.getString('사유', true);
     const label = permanent ? '영구 퇴출' : '퇴출';
     await i.reply(
       deps.confirms.ask(
         i.user.id,
-        `${member.handle}를 ${label}해요 (사유: ${reason}). 오늘까지 의무, 다음 날짜부터 제외돼요.${permanent ? ' 디스코드 계정과 핸들의 재등록이 막혀요.' : ''} 진행할까요?`,
+        `${escapeMd(member.handle)}를 ${label}해요 (사유: ${escapeMd(reason)}). 오늘까지 의무, 다음 날짜부터 제외돼요.${permanent ? ' 디스코드 계정과 핸들의 재등록이 막혀요.' : ''} 진행할까요?`,
         () => {
           const r = kickMember(deps.ctx, i.user.id, member, reason, permanent);
-          return `${member.handle}를 ${label}했어요. ${formatDayDots(addDays(r.lastDutyDay, 1))}부터 의무 제외. 남은 벌금 처리는 운영진이 직접 해 주세요.`;
+          return `${escapeMd(member.handle)}를 ${label}했어요. ${formatDayDots(addDays(r.lastDutyDay, 1))}부터 의무 제외. 남은 벌금 처리는 운영진이 직접 해 주세요.`;
         },
         deps.ctx.clock.now(),
       ),
@@ -310,7 +296,7 @@ const memberRestore: Handler = async (deps, i) => {
   if (!member) return void (await reply(i)('등록된 회원이 아니에요.'));
   if (member.status === 'ACTIVE') return void (await reply(i)('이미 활동 중이에요.'));
   const r = restoreMember(deps.ctx, i.user.id, member);
-  await reply(i)(`${member.handle}를 복귀시켰어요. 의무 시작일: ${formatDayDots(r.firstDutyDay)}`);
+  await reply(i)(`${escapeMd(member.handle)}를 복귀시켰어요. 의무 시작일: ${formatDayDots(r.firstDutyDay)}`);
 };
 
 const memberList: Handler = async (deps, i) => {
@@ -342,7 +328,7 @@ const syncCmd: Handler = async (deps, i) => {
     const member = memberByDiscordId(ctx.db, user.id);
     if (!member) return void (await reply(i)('등록된 회원이 아니에요.'));
     requestSync(ctx, member.id);
-    return void (await reply(i)(`${member.handle} 확인을 요청했어요. 몇 초 안에 반영돼요.`));
+    return void (await reply(i)(`${escapeMd(member.handle)} 확인을 요청했어요. 몇 초 안에 반영돼요.`));
   }
   const targets = ctx.db.select().from(members).where(eq(members.status, 'ACTIVE')).all();
   for (const m of targets) requestSync(ctx, m.id);

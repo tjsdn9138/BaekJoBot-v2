@@ -455,7 +455,7 @@ describe('리마인드·전송 (U-08, A-05, A-06)', () => {
     await run(kst(2026, 4, 15, 23), 5 * MINUTE_MS);
     const dms = gw.sent.filter((s) => s.target.startsWith('dm:'));
     expect(dms.map((d) => d.target)).toEqual(['dm:11']);
-    expect(dms[0]?.payload.content).toContain('아직 인정된 문제가 없어요');
+    expect(dms[0]?.payload.embeds?.[0]?.title).toBe('notyet님이 2026. 4. 15.의 문제를 아직 풀지 않았습니다');
     const blocked = ctx.db.select().from(outbox).where(eq(outbox.target, 'dm:13')).get();
     expect(blocked).toMatchObject({ status: 'FAILED', lastError: 'DM 차단' });
     // 관리자 알림은 없다

@@ -58,14 +58,6 @@ export function decideOutcome(i: DayDecisionInput): Outcome | null {
   return 'FAIL';
 }
 
-export const OUTCOME_ICON: Record<Outcome, string> = {
-  SUCCESS: '✅',
-  FAIL: '❌',
-  EXEMPT: '➖',
-  HOLD: '⏳',
-  PENDING: '🕓',
-};
-
 export const OUTCOME_LABEL: Record<Outcome, string> = {
   SUCCESS: '성공',
   FAIL: '실패',

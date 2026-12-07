@@ -6,12 +6,11 @@ import { join } from 'node:path';
 import { parseConfig, type Config } from '../src/config/env.js';
 import type { AppContext } from '../src/app/context.js';
 import { registerMember } from '../src/app/members.js';
-import { createSeason } from '../src/app/seasons.js';
 import type { MessagePayload } from '../src/domain/chunker.js';
 import { parseIsoInstant, studyDayOf, toIso, type Day, type Instant } from '../src/domain/time.js';
 import { openDatabase } from '../src/infra/db/client.js';
 import type { Member, Season } from '../src/infra/db/schema.js';
-import { outbox } from '../src/infra/db/schema.js';
+import { outbox, seasons } from '../src/infra/db/schema.js';
 import { DiscordSendError, type DiscordGateway } from '../src/infra/discord/gateway.js';
 import { silentLogger } from '../src/infra/logger.js';
 import {
@@ -77,15 +76,18 @@ export function makeCtx(
   return { ctx, clock };
 }
 
+/** 테스트용 시즌 (지난 날짜 검사를 건너뛰고 바로 넣는다. 검사 자체는 test/scenarios/admin.test.ts) */
 export function makeSeason(
   ctx: AppContext,
   startDay: Day,
   endDay: Day,
   graceEndDay: Day | null = null,
 ): Season {
-  const r = createSeason(ctx, 'admin', { name: '테스트 시즌', startDay, endDay, graceEndDay });
-  if (!r.ok) throw new Error(r.error);
-  return r.value;
+  return ctx.db
+    .insert(seasons)
+    .values({ name: '테스트 시즌', startDay, endDay, graceEndDay, createdAt: ctx.clock.now() })
+    .returning()
+    .get();
 }
 
 // ---------------------------------------------------------------------------

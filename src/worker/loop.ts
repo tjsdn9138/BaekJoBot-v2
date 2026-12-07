@@ -8,10 +8,11 @@ import type { SolvedAcApi } from '../infra/solvedac/types.js';
 import type { AppContext } from '../app/context.js';
 import { alertAdmins } from '../app/outbox.js';
 import { runFinalize } from './finalize.js';
-import { runBackup, sendHeartbeat } from './maintenance.js';
+import { runBackup, runCleanup, sendHeartbeat } from './maintenance.js';
 import { runOutbox } from './outbox-sender.js';
 import { runRemind } from './remind.js';
 import { runRoles } from './roles.js';
+import { runSeasonCheck } from './season-check.js';
 import { runSettle } from './settle.js';
 import { runSyncBatch } from './sync.js';
 
@@ -71,7 +72,7 @@ export class Worker {
     }
   }
 
-  /** 1분마다: 동기화 → 확정 → 정산 → 리마인드 → 역할 → 백업 → 전송 → 감시 신호 */
+  /** 1분마다: 동기화 → 확정 → 정산 → 리마인드 → 시즌 알림 → 역할 → 백업·정리 → 전송 → 감시 신호 */
   async tick(syncBudgetMs = SYNC_BUDGET_MS): Promise<boolean> {
     if (this.busy || this.stopped) return false;
     this.busy = true;
@@ -82,8 +83,10 @@ export class Worker {
       await this.step('finalize', () => runFinalize(ctx, now(), { holdNotBefore: this.holdNotBefore }));
       await this.step('settle', () => runSettle(ctx, now()));
       await this.step('remind', () => runRemind(ctx, now()));
+      await this.step('season', () => runSeasonCheck(ctx, now()));
       await this.step('roles', () => runRoles(ctx, gateway));
       await this.step('backup', () => runBackup(ctx, now()));
+      await this.step('cleanup', () => runCleanup(ctx, now()));
       await this.step('outbox', () => runOutbox(ctx, gateway, now()));
       await this.step('heartbeat', () => sendHeartbeat(ctx));
       return true;

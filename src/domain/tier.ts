@@ -3,7 +3,6 @@
 // tier : 0 = 언레이티드, 1 = 브론즈 5 ... 30 = 루비 1, 31 = 마스터
 
 const GROUP_NAMES = ['브론즈', '실버', '골드', '플래티넘', '다이아몬드', '루비'] as const;
-const GROUP_SHORT = ['브', '실', '골', '플', '다', '루'] as const;
 const GROUP_EN = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Ruby'] as const;
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'] as const;
 
@@ -33,14 +32,6 @@ export function levelName(level: number): string {
   if (level > MAX_LEVEL) return '마스터';
   const { group, step } = groupAndStep(level);
   return `${GROUP_NAMES[group]} ${step}`;
-}
-
-/** 짧은 난이도 이름: 실4 */
-export function levelShort(level: number): string {
-  if (level <= 0) return '-';
-  if (level > MAX_LEVEL) return '마스터';
-  const { group, step } = groupAndStep(level);
-  return `${GROUP_SHORT[group]}${step}`;
 }
 
 /** 영어 난이도 이름 (solved.ac 표기): Silver IV */

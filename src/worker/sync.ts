@@ -41,6 +41,7 @@ import {
   type SolvedUser,
 } from '../infra/solvedac/types.js';
 import type { AppContext } from '../app/context.js';
+import { handleMissingDm } from '../domain/format.js';
 import { UNRATED_MIN_LEVEL } from '../config/study-rules.js';
 import { hasOpenOrRecentDuty, periodsByMember, periodsOf } from '../app/members.js';
 import { alertAdmins, sendDm } from '../app/outbox.js';
@@ -131,13 +132,29 @@ function recordFailure(
     .where(eq(syncStates.memberId, member.id))
     .run();
   ctx.log.warn({ memberId: member.id, handle: member.handle, failCount, err: message }, '동기화 실패');
-  if (failCount === FAIL_ALERT_THRESHOLD) {
+  if (failCount !== FAIL_ALERT_THRESHOLD) return;
+  const day = studyDayOf(startedAt);
+  const kind = err instanceof SolvedAcError ? err.kind : null;
+  const status = err instanceof SolvedAcError ? err.status : null;
+  if (kind === 'AUTH' || kind === 'RATE_LIMITED' || kind === 'CONTRACT') {
+    // 인증 오류·호출 제한·응답 형식 오류는 solved.ac 클라이언트가 이미 한 번 알렸다
+    return;
+  }
+  if (kind === 'NETWORK' || (kind === 'HTTP' && (status ?? 0) >= 500)) {
+    // solved.ac 쪽 장애는 모든 회원에게 공통이므로 하루 한 번만 알린다
     alertAdmins(
       ctx,
-      `sync-fail:${member.id}:${studyDayOf(startedAt)}`,
-      `동기화 ${failCount}회 연속 실패: ${member.handle} (${message})`,
+      `sync-global:${day}`,
+      `solved.ac에 연결하지 못해 확인이 계속 실패하고 있어요 (${message}). solved.ac 상태를 확인해 주세요. 06:00 전후라면 일부 회원이 보류될 수 있어요.`,
     );
+    return;
   }
+  // 그 회원에게만 생긴 문제
+  alertAdmins(
+    ctx,
+    `sync-fail:${member.id}:${day}`,
+    `동기화 ${failCount}회 연속 실패: ${member.handle} (${message})`,
+  );
 }
 
 function markHandleMissing(ctx: AppContext, member: Member, startedAt: Instant, why: string): void {
@@ -162,7 +179,7 @@ function markHandleMissing(ctx: AppContext, member: Member, startedAt: Instant, 
       ctx,
       `handle-missing-dm:${member.id}:${member.handle}`,
       member.discordId,
-      `[백조] solved.ac에서 '${member.handle}' 핸들을 확인할 수 없어요. 핸들을 바꾸셨다면 관리자에게 알려 주세요.`,
+      handleMissingDm(member.handle, startedAt),
     );
   }
 }

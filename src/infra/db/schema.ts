@@ -165,9 +165,10 @@ export const exemptions = sqliteTable(
     overrideLevel: integer('override_level'),
     reason: text('reason').notNull(),
     status: text('status', { enum: EXEMPTION_STATUSES }).notNull(),
-    requestedBy: text('requested_by').notNull(),
-    decidedBy: text('decided_by'),
-    decidedAt: integer('decided_at'),
+    // 칸 이름은 예전(회원 신청 기능이 있던 때) 그대로 두고 코드에서만 이름을 바꿨다 (마이그레이션 없이)
+    createdBy: text('requested_by').notNull(),
+    canceledBy: text('decided_by'),
+    canceledAt: integer('decided_at'),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('exemptions_range_idx').on(t.startDay, t.endDay)],

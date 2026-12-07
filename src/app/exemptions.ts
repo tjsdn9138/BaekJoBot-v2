@@ -2,6 +2,7 @@
 // 확정된 날짜는 면제로 바꾸지 않고 관리자 보정으로 처리한다.
 
 import { and, desc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { escapeMd } from '../domain/format.js';
 import { levelName } from '../domain/tier.js';
 import { diffDays, formatDayDots, isValidDay, type Day } from '../domain/time.js';
 import {
@@ -57,10 +58,10 @@ function finalizedError(days: Day[]): string {
 }
 
 export function describeExemption(e: Exemption, handle: string | null): string {
-  const target = e.memberId === null ? '전체' : (handle ?? `회원 #${e.memberId}`);
+  const target = e.memberId === null ? '전체' : escapeMd(handle ?? `회원 #${e.memberId}`);
   const level =
     e.kind === 'LOWER_LEVEL' && e.overrideLevel !== null ? ` (${levelName(e.overrideLevel)})` : '';
-  return `#${e.id} [${STATUS_LABEL[e.status]}] ${target} · ${formatDayDots(e.startDay)} ~ ${formatDayDots(e.endDay)} · ${KIND_LABEL[e.kind]}${level} · ${e.reason}`;
+  return `#${e.id} [${STATUS_LABEL[e.status]}] ${target} · ${formatDayDots(e.startDay)} ~ ${formatDayDots(e.endDay)} · ${KIND_LABEL[e.kind]}${level} · ${escapeMd(e.reason)}`;
 }
 
 export interface ExemptionInput {
@@ -94,9 +95,7 @@ export function createExemption(ctx: AppContext, actorId: string, input: Exempti
       overrideLevel: input.kind === 'LOWER_LEVEL' ? input.level : null,
       reason: input.reason.trim(),
       status: 'APPROVED',
-      requestedBy: actorId,
-      decidedBy: actorId,
-      decidedAt: now,
+      createdBy: actorId,
       createdAt: now,
     })
     .returning()
@@ -116,7 +115,7 @@ export function cancelExemption(
   if (e.status !== 'APPROVED') return { ok: false, error: `#${id}는 이미 취소되었어요.` };
   const after = ctx.db
     .update(exemptions)
-    .set({ status: 'CANCELED', decidedBy: actorId, decidedAt: ctx.clock.now() })
+    .set({ status: 'CANCELED', canceledBy: actorId, canceledAt: ctx.clock.now() })
     .where(eq(exemptions.id, id))
     .returning()
     .get();

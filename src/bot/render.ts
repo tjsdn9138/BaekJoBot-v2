@@ -6,7 +6,7 @@
 
 import type { Embed } from '../domain/chunker.js';
 import { formatWon } from '../domain/fine.js';
-import { COLORS } from '../domain/format.js';
+import { COLORS, escapeMd } from '../domain/format.js';
 import { OUTCOME_LABEL, type TierRule } from '../domain/rules.js';
 import { levelNameEn, tierNameEn } from '../domain/tier.js';
 import { addDays, formatDayDots, formatKstDateDots, toIso, type Day, type Instant } from '../domain/time.js';
@@ -282,7 +282,7 @@ export function weekFinePages(
       requester,
       now,
     },
-    rows.map((r) => `${r.amount > 0 ? '❌' : '✅'} ${r.handle} [${formatWon(r.amount)}]`),
+    rows.map((r) => `${r.amount > 0 ? '❌' : '✅'} ${escapeMd(r.handle)} [${formatWon(r.amount)}]`),
   );
 }
 
@@ -302,7 +302,7 @@ export function seasonFinePages(
       requester,
       now,
     },
-    sorted.map((r) => `${r.total > 0 ? '❌' : '✅'} ${r.handle} [${formatWon(r.total)}]`),
+    sorted.map((r) => `${r.total > 0 ? '❌' : '✅'} ${escapeMd(r.handle)} [${formatWon(r.total)}]`),
   );
 }
 
@@ -346,22 +346,22 @@ export function memberLine(m: Member, firstDuty: Day | null): string {
     m.remindTime ? `알림 ${m.remindTime}` : null,
     m.handleOk ? null : '⚠️ 핸들 확인 필요',
   ].filter(Boolean);
-  return `${STATUS_ICON[m.status]} ${m.handle} [${extra.join(', ')}]`;
+  return `${STATUS_ICON[m.status]} ${escapeMd(m.handle)} [${extra.join(', ')}]`;
 }
 
 export function seasonLine(s: Season, today: Day): string {
   const current = s.startDay <= today && today <= s.endDay;
   const grace = s.graceEndDay ? `, 벌금 없는 기간 ~${formatDayDots(s.graceEndDay)}` : '';
-  return `${current ? '✅' : '➖'} #${s.id} ${s.name} [${formatDayDots(s.startDay)} ~ ${formatDayDots(s.endDay)}${grace}]`;
+  return `${current ? '✅' : '➖'} #${s.id} ${escapeMd(s.name)} [${formatDayDots(s.startDay)} ~ ${formatDayDots(s.endDay)}${grace}]`;
 }
 
 export function exemptionLine(e: Exemption, handle: string | null, levelName: (l: number) => string): string {
-  const target = e.memberId === null ? '전체' : (handle ?? `회원 #${e.memberId}`);
+  const target = e.memberId === null ? '전체' : escapeMd(handle ?? `회원 #${e.memberId}`);
   const kind =
     e.kind === 'LOWER_LEVEL' && e.overrideLevel !== null
       ? `난이도 완화 ${levelName(e.overrideLevel)}`
       : '면제';
-  return `${e.status === 'APPROVED' ? '✅' : '➖'} #${e.id} ${target} [${formatDayDots(e.startDay)} ~ ${formatDayDots(e.endDay)}, ${kind}, ${e.reason}]`;
+  return `${e.status === 'APPROVED' ? '✅' : '➖'} #${e.id} ${target} [${formatDayDots(e.startDay)} ~ ${formatDayDots(e.endDay)}, ${kind}, ${escapeMd(e.reason)}]`;
 }
 
 // ---------------------------------------------------------------------------
@@ -401,8 +401,8 @@ export function renderInfo(d: InfoData): Embed {
     color: COLORS.profile,
     fields: [
       // 한 줄에 3칸 격자를 맞추려고 빈 칸을 넣는다
-      { name: '디스코드 닉네임', value: d.nickname || '-', inline: true },
-      { name: 'BOJ 핸들', value: d.bojHandle ?? handle, inline: true },
+      { name: '디스코드 닉네임', value: escapeMd(d.nickname) || '-', inline: true },
+      { name: 'BOJ 핸들', value: escapeMd(d.bojHandle ?? handle), inline: true },
       BLANK,
       {
         name: '현재 최소 난이도',

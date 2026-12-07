@@ -14,10 +14,8 @@ import {
 import type { Config } from '../config/env.js';
 import { errorReply } from '../domain/format.js';
 import type { AppContext } from '../app/context.js';
-import { markLeft, memberByDiscordId } from '../app/members.js';
+import { markLeft, memberByDiscordId, reconcileLeft } from '../app/members.js';
 import { alertAdmins } from '../app/outbox.js';
-import { members } from '../infra/db/schema.js';
-import { eq } from 'drizzle-orm';
 import { cmdAdmin } from './admin-commands.js';
 import { allCommandsJson } from './commands.js';
 import type { BotDeps } from './deps.js';
@@ -132,12 +130,5 @@ export async function registerCommands(cfg: Config['discord']): Promise<void> {
 export async function reconcileMembers(ctx: AppContext, client: Client): Promise<number> {
   const guild = await client.guilds.fetch(ctx.config.discord.guildId);
   const present = await guild.members.fetch();
-  let left = 0;
-  for (const m of ctx.db.select().from(members).where(eq(members.status, 'ACTIVE')).all()) {
-    if (!present.has(m.discordId)) {
-      markLeft(ctx, m, ctx.clock.now(), ' (봇 시작 시 확인)');
-      left++;
-    }
-  }
-  return left;
+  return reconcileLeft(ctx, new Set(present.keys())).left;
 }

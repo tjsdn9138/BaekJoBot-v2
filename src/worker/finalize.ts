@@ -4,12 +4,12 @@
 // 보류는 확인되는 대로 확정해 원래 공지 메시지를 고치고, 24시간이 넘으면 관리자에게 결정을 요청한다.
 
 import { and, eq, inArray } from 'drizzle-orm';
-import { dailyNotice, type DailyEntry } from '../domain/format.js';
-import { addDays, dayEnd, formatDay, studyDayOf, toIso, type Day, type Instant } from '../domain/time.js';
+import { addDays, dayEnd, formatDay, studyDayOf, type Day, type Instant } from '../domain/time.js';
 import { dailyResults, syncStates } from '../infra/db/schema.js';
 import { getKv, setKv } from '../app/audit.js';
 import type { AppContext } from '../app/context.js';
-import { alertAdmins, enqueueNotice, enqueueNoticeEdit } from '../app/outbox.js';
+import { alertAdmins } from '../app/outbox.js';
+import { postDailyNotice, syncDailyNotice } from '../app/notices.js';
 import { dayViewsForAll, finalizeView, getRow, markHold } from '../app/results.js';
 import { listSeasons } from '../app/seasons.js';
 
@@ -94,72 +94,8 @@ export function finalizeDay(ctx: AppContext, day: Day, now: Instant, opts: Final
   });
   if (waiting > 0) return false;
 
-  const after = dayViewsForAll(ctx, day);
-  const held = after.filter((v) => !v.view.finalized);
-  postDailyNotice(ctx, day, after);
-  updateDailyNotice(ctx, day, after);
-  return held.length === 0;
-}
-
-type ViewList = ReturnType<typeof dayViewsForAll>;
-
-/** 등록 순서 (v1 공지와 같은 순서) */
-function byRegistration(xs: ViewList): ViewList {
-  return [...xs].sort((a, b) => a.member.id - b.member.id);
-}
-
-function toEntry(v: ViewList[number]): DailyEntry {
-  const outcome = v.view.finalized ? v.view.outcome : 'HOLD';
-  return {
-    handle: v.member.handle,
-    outcome: outcome === 'PENDING' ? 'HOLD' : outcome,
-    qualified: v.view.qualified,
-    total: v.view.total,
-    reason: v.view.exemptReason,
-  };
-}
-
-function postDailyNotice(ctx: AppContext, day: Day, views: ViewList): void {
-  const sorted = byRegistration(views);
-  const held = sorted.filter((v) => !v.view.finalized);
-  const timestamp = toIso(ctx.clock.now());
-  const posted = enqueueNotice(
-    ctx,
-    `daily:${day}`,
-    ctx.config.discord.noticeChannelId,
-    dailyNotice({ day, entries: sorted.map(toEntry), timestamp }),
-  );
-  if (posted && held.length > 0) {
-    setKv(ctx, `daily:holds:${day}`, JSON.stringify(held.map((v) => v.member.id)));
-    setKv(ctx, `daily:posted-at:${day}`, timestamp);
-    alertAdmins(
-      ctx,
-      `hold:${day}`,
-      `${formatDay(day)} 결과 보류 ${held.length}명: ${held.map((v) => v.member.handle).join(', ')} (solved.ac 확인 실패)`,
-    );
-  }
-}
-
-/**
- * 보류가 풀리면 따로 공지하지 않고 원래 일일 공지 메시지를 고친다.
- * 보류가 여러 명이면 풀릴 때마다 고치고, 꼬리말 시각은 처음 공지한 시각을 그대로 둔다.
- */
-function updateDailyNotice(ctx: AppContext, day: Day, views: ViewList): void {
-  const raw = getKv(ctx, `daily:holds:${day}`);
-  if (!raw) return;
-  const before = JSON.parse(raw) as number[];
-  if (before.length === 0) return;
-  const stillHeld = views.filter((v) => !v.view.finalized).map((v) => v.member.id);
-  if (stillHeld.length >= before.length) return;
-  const version = Number(getKv(ctx, `daily:version:${day}`) ?? '0') + 1;
-  const timestamp = getKv(ctx, `daily:posted-at:${day}`) ?? toIso(ctx.clock.now());
-  enqueueNoticeEdit(
-    ctx,
-    `daily:${day}`,
-    `daily:${day}:edit${version}`,
-    ctx.config.discord.noticeChannelId,
-    dailyNotice({ day, entries: byRegistration(views).map(toEntry), timestamp }),
-  );
-  setKv(ctx, `daily:version:${day}`, String(version));
-  setKv(ctx, `daily:holds:${day}`, JSON.stringify(stillHeld));
+  postDailyNotice(ctx, day);
+  // 보류가 풀렸으면 원래 공지를 고친다
+  syncDailyNotice(ctx, day);
+  return dayViewsForAll(ctx, day).every((v) => v.view.finalized);
 }

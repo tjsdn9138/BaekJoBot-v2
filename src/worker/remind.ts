@@ -36,6 +36,11 @@ export function runRemind(ctx: AppContext, now: Instant): void {
       }
       continue;
     }
-    sendDm(ctx, key, member.discordId, remindDm(today, view.minLevel, state.lastCheckedAt));
+    sendDm(
+      ctx,
+      key,
+      member.discordId,
+      remindDm(member.handle, today, view.minLevel, state.lastCheckedAt, now),
+    );
   }
 }

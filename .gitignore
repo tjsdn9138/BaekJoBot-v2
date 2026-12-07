@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-check/
+coverage/
+data/
+.env
+*.log
+
+# 운영진 문서·자료 (저장소에 올리지 않음)
+/*.docx
+/image.png

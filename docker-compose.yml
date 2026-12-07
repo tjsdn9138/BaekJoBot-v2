@@ -1,0 +1,19 @@
+# 실행: docker compose up -d --build
+# 데이터(DB·백업)는 ./data 폴더에 남는다. 이 폴더만 옮기면 다른 서버로 이전할 수 있다.
+services:
+  bot:
+    build: .
+    image: baekjo-bot:${BOT_VERSION:-latest}
+    env_file: .env
+    environment:
+      DATABASE_PATH: /app/data/baekjo.db
+      BACKUP_DIR: /app/data/backups
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'

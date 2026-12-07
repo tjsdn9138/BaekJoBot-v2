@@ -1,0 +1,10 @@
+node_modules
+dist
+dist-check
+data
+.env
+.git
+coverage
+test
+/*.docx
+/image.png
